@@ -717,7 +717,7 @@ function buildUI(){const all=[...PRAY,...ANIMS];const CN=Object.fromEntries(CATS
  order.forEach(k=>{const items=all.filter(a=>a.cat===k);if(!items.length)return;const h=document.createElement('div');h.className='mgrp'+(WOR.includes(k)?' ib w':'');h.textContent=(WOR.includes(k)?'العبادة · ':'')+(CN[k]||k)+' ('+items.length+')';box.append(h);
   items.forEach(a=>{const r=document.createElement('div');r.className='mrow'+(WOR.includes(k)?' w':'');r.setAttribute('role','listitem');r.dataset.id=a.id;r.dataset.q=a.name+' '+(CN[k]||'')+(WOR.includes(k)?' عبادة':'');
    const cb=document.createElement('input');cb.type='checkbox';cb.setAttribute('aria-label','ضمّ «'+a.name+'» إلى ملف التنزيل');if(a.id==='ctrl-walk'){cb.disabled=true;cb.title='حركة تفاعلية لا تُحفظ في الملف'}
-   cb.onchange=()=>{cb.checked?SELA.add(a.id):SELA.delete(a.id);selInfo()};
+   cb.onchange=()=>{cb.checked?SELA.add(a.id):SELA.delete(a.id);selInfo();if(cb.checked&&!(cur&&cur.id===a.id)){start(a.id);playing=true;syncPlay()}};r.onclick=e=>{if(e.target===r){start(a.id);playing=true;syncPlay()}};
    const b=document.createElement('button');b.type='button';b.textContent=a.name;b.onclick=()=>{start(a.id);playing=true;syncPlay()};r.append(cb,b);box.append(r)})});
  $('mcount').textContent='('+all.length+')';
  $('selAll').onclick=()=>{const vis=[...box.querySelectorAll('#mlist:not(.now) .mrow:not([hidden]):not(.px) input:not(:disabled),#mlist.now .mrow:not([hidden]):not(.w):not(.px) input:not(:disabled)')];const on=vis.some(c=>!c.checked);vis.forEach(c=>{c.checked=on;const id=c.parentNode.dataset.id;on?SELA.add(id):SELA.delete(id)});selInfo()};
@@ -783,7 +783,7 @@ function mxSetup(m,cd){const mixer=new THREE.AnimationMixer(cd.scene);const act=
  const _y=o=>{const f=new THREE.Vector3(0,0,1).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));return Math.atan2(f.x,f.z)};let yaw0=0;if(hip){act.time=0;mixer.update(0);cd.scene.updateMatrixWorld(true);yaw0=_y(hip.a.o)}
  return {yaw0,_y,m,M,mixer,act,list,hip,h0,k,dur:Math.max(0.1,cd.clip.duration)}}
 const _hp=new THREE.Vector3(),_hq=new THREE.Quaternion();
-function mxFrame(m,t){const cd=clipCache[m.id];if(!cd||cd.then){loadClip(m);return {sub:'جارٍ تحميل الحركة…'}}
+function mxFrame(m,t){const cd=clipCache[m.id];if(!cd||cd.then){loadClip(m);const bi=(window.MIX||[]).find(x=>x.id==='breathing-idle'),bc=bi&&clipCache[bi.id];if(bi&&m.id!==bi.id&&bc&&!bc.then){const f=mxFrame(bi,t);f.sub='جارٍ تحميل الحركة…';return f}return {sub:'جارٍ تحميل الحركة…'}}
  _hp.copy(holder.position);_hq.copy(holder.quaternion);holder.position.set(0,0,0);holder.quaternion.identity();holder.updateMatrixWorld(true);
  const r=mxFrame0(m,t,cd);holder.position.copy(_hp);holder.quaternion.copy(_hq);holder.updateMatrixWorld(true);return r}
 function mxFrame0(m,t,cd){
