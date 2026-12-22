@@ -280,6 +280,35 @@ class Rig{
     const pr=pole.clone().addScaledVector(st,-pole.dot(st)).normalize();
     const E=sp.clone().addScaledVector(st,a*cosA).addScaledVector(pr,a*sinA);const W=sp.clone().addScaledVector(st,d);
     this.aim(S,E.clone().sub(sp),{raw:1});this.aim(F,W.clone().sub(E),{raw:1});if(footDir)this.aim(H,footDir,{child:side+'ToeBase'});}
+  // عيّنات من سطح الجسم (في وضع الراحة) لكل موضع تماس، ليُحسب التلامس من المجسم نفسه لا من أرقام ثابتة
+  surf(){if(this._sf)return this._sf;const S=this.S,K={L:this.b.LeftLeg.getWorldPosition(new THREE.Vector3()),R:this.b.RightLeg.getWorldPosition(new THREE.Vector3())};
+    const sf={Lknee:[],Rknee:[],Lcloth:[],Rcloth:[],Lfoot:[],Rfoot:[],Lhand:[],Rhand:[],Lfing:[],Rfing:[],Lthumb:[],Rthumb:[],head:[],back:[]},v=new THREE.Vector3();
+    this.root.traverse(o=>{if(!o.isSkinnedMesh)return;const si=o.geometry.attributes.skinIndex,sw=o.geometry.attributes.skinWeight;const nm=o.skeleton.bones.map(b=>b.name.replace(/^mixamorig\d*:?/,''));
+      for(let i=0;i<si.count;i++){let w=-1,b=0;for(let k=0;k<4;k++){const x=sw.getComponent(i,k);if(x>w){w=x;b=si.getComponent(i,k)}}
+        const n=nm[b]||'',c=n[0];let r=null;if(/^(Left|Right)(Foot|Toe)/.test(n))r=c+'foot';else if(/^(Left|Right)HandThumb/.test(n))r=c+'thumb';else if(/^(Left|Right)Hand(Index|Middle|Ring|Pinky)/.test(n))r=c+'fing';else if(/^(Left|Right)Hand/.test(n))r=c+'hand';else if(/^Head/.test(n))r='head';else if(/^Spine[12]?$/.test(n))r='back';else if(/^(Left|Right)(UpLeg|Leg)$/.test(n))r=c+'knee';if(!r)continue;
+        o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld);if(r.endsWith('knee')){const k=K[c];if(v.y-k.y>0.07*S||v.y-k.y<-0.18*S||Math.abs(v.x-k.x)>0.09*S||v.z<k.z-0.02*S)continue;if(v.z-k.z<0.16*S)sf[c+'cloth'].push({o,i,x:v.x,y:v.y,z:v.z});if(v.z-k.z>0.05*S||v.z<k.z||Math.abs(v.y-k.y)>0.07*S||Math.abs(v.x-k.x)>0.05*S)continue}
+        sf[r].push({o,i,x:v.x,y:v.y,z:v.z})}});
+    // ميل الوجه: الخط المماس للأنف والجبهة في المقطع الأوسط للرأس
+    const H=sf.head;this.face=0.12;if(H.length>20){const hj=this.b.Head.getWorldPosition(new THREE.Vector3());let y0=9,y1=-9;for(const p of H){y0=Math.min(y0,p.y);y1=Math.max(y1,p.y)}const h=y1-y0,mid=H.filter(p=>Math.abs(p.x-hj.x)<0.12*h&&p.z>hj.z);
+      let N=null;for(const p of mid)if(p.y>y0+0.12*h&&p.y<y0+0.52*h&&(!N||p.z>N.z))N=p;let best=-9;if(N)for(const p of mid)if(p.y>N.y+0.2*h&&p.y<y0+0.9*h)best=Math.max(best,(p.z-N.z)/(p.y-N.y));if(best>-9)this.face=Math.max(-0.45,Math.min(0.45,-best))}
+    for(const k in sf){const a=sf[k],st=Math.ceil(a.length/1100);if(st>1)sf[k]=a.filter((_,i)=>i%st===0)}
+    return this._sf=sf}
+  // يدير عظمة عن وضع وقوفها الطبيعي حول المحور الجانبي (أو الرأسي)، فيبقى شكل الظهر والقدم كما هو في الوقوف
+  turn(name,ang,ax=new THREE.Vector3(1,0,0)){const o=this.b[name];if(!o)return;const RQ=this.root.quaternion;const q=RQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(ax,ang)).multiply(RQ.clone().invert()).multiply(this.rest[name].wq);
+    o.parent.updateMatrixWorld(true);o.quaternion.copy(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));o.updateMatrixWorld(true)}
+  // اتجاه باطن الكف الحقيقي في وضع الراحة، من مواضع أصول الأصابع
+  palmRest(s){if(this['_pn'+s])return this['_pn'+s];const st=this.snapshot(),hp=this.b.Hips.position.clone();this.reset();const w=n=>this.b[n]&&this.b[n].getWorldPosition(new THREE.Vector3());const h=w(s+'Hand'),i=w(s+'HandIndex1'),p=w(s+'HandPinky1')||w(s+'HandRing1');
+    let n=new THREE.Vector3(0,-1,0),sg=s==='Left'?1:-1,c=null;const t=w(s+'HandThumb2'),e=0.004*this.S;
+    if(i&&p&&i.distanceTo(p)>e)c=p.sub(h).cross(i.sub(h));else if(i&&t&&i.distanceTo(h)>e&&t.distanceTo(h)>e)c=i.sub(h).cross(t.sub(h)); // هياكل تجمع الأصابع في عظمة واحدة: يُستدل بالإبهام
+    if(c&&c.lengthSq()>1e-12){c.normalize().multiplyScalar(sg);if(c.y<0.6)n=c}this.b.Hips.position.copy(hp);this.apply(st);return this['_pn'+s]=n}
+  // يوجّه أصابع الكف: dir(الإصبع، المفصل) اتجاه عالمي
+  fingers(s,dir){for(const f of ['Index','Middle','Ring','Pinky'])for(let j=1;j<=3;j++){const o=this.b[s+'Hand'+f+j];if(!o||!o.children.some(c=>c.isBone))continue;this.aim(s+'Hand'+f+j,dir(f,j))}}
+  pts(r){const v=new THREE.Vector3();return this.surf()[r].map(({o,i})=>o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld).clone())}
+  low(r,marks){this.root.updateMatrixWorld(true);const P=this.pts(r);if(P.length<4)return Math.min(...marks.map(m=>this.wp(this.m[m]).y));let y=Infinity;for(const p of P)y=Math.min(y,p.y);return y}
+  footLow(s){return this.low(s+'foot',s==='L'?['lToe','lBall']:['rToe','rBall'])}
+  kneeLow(s){return this.low(s+'knee',[s==='L'?'lKnee':'rKnee'])}
+  handLow(s){const p=this.low(s+'hand',[s==='L'?'lPalm':'rPalm']);if(this.surf()[s+'fing'].length<8)return p;const f=this.low(s+'fing',[]);return f>p-0.03*this.S?Math.min(p,f):p}
+  contactMin(){return Math.min(this.footLow('L'),this.footLow('R'),this.kneeLow('L'),this.kneeLow('R'))}
   F(){const r=this.root;return new THREE.Matrix4().compose(r.position,r.quaternion,new THREE.Vector3(1,1,1))}
   shiftWorld(d){const H=this.b.Hips,p=H.parent;p.updateMatrixWorld(true);const w=H.getWorldPosition(new THREE.Vector3());const a=p.worldToLocal(w.clone()),b=p.worldToLocal(w.clone().add(d));H.position.add(b.sub(a));this.root.updateMatrixWorld(true)}
   snapshot(){const s={};for(const k in this.b)s[k]=this.b[k].quaternion.clone();return s}
@@ -287,7 +316,7 @@ class Rig{
   wp(m){return m.getWorldPosition(new THREE.Vector3())}
 }
 const DOWN=new THREE.Vector3(0,-1,0);
-const SUJ={"sp":-0.48,"hd":-1.55,"fd":-0.93,"sr":0.105,"ua":-0.325,"nk":-1.805};const HAND={wlx:0.05,wrx:-0.11,wlz:0.17,wrz:0.235,wly:0.06,wry:0.1413,jlz:0.228,jly:0.1,jry:0.115,jrz:0.245,tlz:0.228,tly:0.1,try:0.185,trz:0.245};
+const HAND={wlx:0.05,wrx:-0.11,wlz:0.17,wrz:0.235,wly:0.06,wry:0.1413,jlz:0.228,jly:0.1,jry:0.115,jrz:0.245,tlz:0.228,tly:0.1,try:0.185,trz:0.245};
 // يبني لقطة وضعية لكل ركن
 function buildPose(rig,name,hands='chest'){
   rig.reset();const A=(n,d,o)=>rig.aim(n,d,o);
@@ -329,23 +358,54 @@ function buildPose(rig,name,hands='chest'){
       break;
     case 'qiyam': head();armsHands(hands);break;
     case 'itidal': head();armsHands(hands==='sadl'?'sadl':hands);break;
-    case 'ruku':
-      A('Hips',V(0,0.5,0.86),{child:'Spine'});A('Spine',V(0,-0.08,1));A('Spine1',V(0,-0.08,1));A('Spine2',V(0,-0.08,1),{child:'Neck'});A('Neck',V(0,-0.1,1));A('Head',V(0,-0.12,1),{child:'HeadTop_End'});
-      A('LeftUpLeg',V(0.0,-0.98,0.2));A('RightUpLeg',V(0.0,-0.98,0.2));A('LeftLeg',V(0,-1,-0.02));A('RightLeg',V(0,-1,-0.02));
-      A('LeftFoot',V(0.05,-0.45,0.9),{child:'LeftToeBase'});A('RightFoot',V(-0.05,-0.45,0.9),{child:'RightToeBase'});
-      ground(rig,rig.toe0);{const W=(x,y,z)=>new THREE.Vector3(x,y,z);
-      const RK=Object.assign({lz:0.073,y:0.335},globalThis.HOV||{});rig.ik('Left',W(0.09,RK.y,RK.lz),W(1,0,-0.35),V(0,-0.97,0.22),V(0,0.1,-1));
-      rig.ik('Right',W(-0.09,RK.y,RK.rz??RK.lz),W(-1,0,-0.35),V(0,-0.97,0.22),V(0,0.1,-1));}
-      rig.curl('Left',['Index','Middle','Ring','Pinky'],0.35);rig.curl('Right',['Index','Middle','Ring','Pinky'],0.35);
-      break;
-    case 'sujud':{const K=Object.assign({sp:-0.38,hd:-0.9,fd:-0.93,sr:0.18,ua:-0.15},SUJ,globalThis.HOV||{});
-      A('Hips',V(0,0.2,0.98),{child:'Spine'});A('LeftUpLeg',V(0.06,-0.9,0.42));A('RightUpLeg',V(-0.06,-0.9,0.42));
-      A('LeftLeg',V(0,K.sr,-1));A('RightLeg',V(0,K.sr,-1));
-      A('LeftFoot',V(0.02,-0.97,0.22),{child:'LeftToeBase'});A('RightFoot',V(-0.02,-0.97,0.22),{child:'RightToeBase'});
-      A('LeftToeBase',V(0,-0.05,1),{child:'LeftToe_End'});A('RightToeBase',V(0,-0.05,1),{child:'RightToe_End'});
-      A('Spine',V(0,K.sp+0.05,0.94));A('Spine1',V(0,K.sp,0.92));A('Spine2',V(0,K.sp-0.05,0.9),{child:'Neck'});A('Neck',V(0,K.nk??-0.78,0.63));A('Head',V(0,K.hd,0.43),{child:'HeadTop_End'});
-      A('LeftArm',V(0.75,K.ua,-0.6));A('LeftForeArm',V(-0.25,K.fd,0.27),palm(DOWN));A('LeftHand',V(-0.02,-0.12,0.99),palm(DOWN));
-      A('RightArm',V(-0.75,K.ua,-0.6));A('RightForeArm',V(0.25,K.fd,0.27),palm(DOWN));A('RightHand',V(0.02,-0.12,0.99),palm(DOWN));
+    case 'ruku':{rig.surf();const S=rig.S,W=(x,y,z)=>new THREE.Vector3(x,y,z),F4=['Index','Middle','Ring','Pinky'];
+      // الظهر مستوٍ، والكفّان على الركبتين. تُثنى الركبتان قليلًا فقط إن قصرت الذراعان عن بلوغهما
+      const high=r=>{let y=-Infinity;for(const p of rig.pts(r))y=Math.max(y,p.y);return y};
+      // يُدار الجذع كله من الورك فيبقى الظهر مستويًا، ثم يُرفع الرأس حتى يحاذي أعلى الظهر
+      const trunk=d=>{rig.turn('Hips',1.38+d);rig.turn('Spine',1.5+d);rig.turn('Spine1',1.56+d);rig.turn('Spine2',1.57+d)};
+      let d=0;for(let i=0;i<3;i++){trunk(d);const h=rig.b.Hips.getWorldPosition(new THREE.Vector3()),n=rig.b.Neck.getWorldPosition(new THREE.Vector3());d+=Math.atan2(n.y-h.y,n.z-h.z)-0.03}d=Math.max(-0.3,Math.min(0.3,d));trunk(d);
+      const neck=n=>{rig.turn('Neck',n);rig.turn('Head',Math.max(1.35,Math.min(1.5,n+0.05)))};let nk=1.55;for(;nk>1.05;nk-=0.05){neck(nk);if(high('head')>=high('back')-0.015*S)break}
+      const body=k=>{trunk(d);neck(nk);
+        for(const s of ['Left','Right']){const x=s==='Left'?1:-1;A(s+'UpLeg',V(0.02*x,-Math.cos(0.16+k),Math.sin(0.16+k)));A(s+'Leg',V(0,-1,-0.02-k*0.75));A(s+'Foot',V(0.05*x,-0.45,0.9),{child:s+'ToeBase'})}ground(rig,rig.toe0)};
+      const aimAt=s=>{const c=s[0],K=rig.b[s+'Leg'].getWorldPosition(new THREE.Vector3());let z=-Infinity;for(const p of rig.pts(c+'cloth'))if(Math.abs(p.x-K.x)<0.03*S&&Math.abs(p.y-K.y)<0.035*S)z=Math.max(z,p.z);if(z===-Infinity)z=rig.wp(rig.m[s==='Left'?'lKnee':'rKnee']).z;return W(K.x,K.y+0.012*S,z)};
+      const reach=s=>{const T=aimAt(s),sh=rig.b[s+'Arm'].getWorldPosition(new THREE.Vector3());const arm=(rig.rest[s+'ForeArm'].p.length()+rig.rest[s+'Hand'].p.length())*rig.sc;return sh.distanceTo(T.add(W(0,0.045*S,0.012*S)))-arm*0.985};
+      let k=0;body(0);while(k<0.42&&Math.max(reach('Left'),reach('Right'))>0){k+=0.03;body(k)}
+      for(const s of ['Left','Right']){const x=s==='Left'?1:-1,T=aimAt(s),m=rig.m[s==='Left'?'lPalm':'rPalm'];const w=T.clone().add(W(0,0.045*S,0.012*S));
+        const pn={normal:V(0,0,-1),normalRest:rig.palmRest(s)};
+        for(let i=0;i<4;i++){rig.ik(s,w,W(x,0.1,-0.25),V(0,-1,-0.05),V(0,0,-1));A(s+'Hand',V(0,-1,-0.05),{child:s+'HandMiddle1',...pn});w.add(T.clone().sub(rig.wp(m)))}
+        // الأصابع مفرّجة قابضة على الركبة: يُثنى كل إصبع حتى يلامس طرفه الساق أو الثوب
+        const FAN={Index:-0.26,Middle:-0.06,Ring:0.16,Pinky:0.4},C={Index:0,Middle:0,Ring:0,Pinky:0},front=rig.pts(s[0]+'cloth');
+        const bend=()=>rig.fingers(s,(f,j)=>{const a=FAN[f]*x,c=C[f]*(0.35+0.65*(j-1));return W(Math.sin(a)*Math.cos(c),-Math.cos(a)*Math.cos(c),-Math.sin(c)).normalize()});
+        const free=new Set(F4);for(let g=0;g<4&&free.size;g++){for(const f of free)C[f]=g*0.09;bend();for(const f of [...free]){const b=rig.b[s+'Hand'+f+'3']||rig.b[s+'Hand'+f+'2'];if(!b){free.delete(f);continue}const t=b.getWorldPosition(new THREE.Vector3());let z=-Infinity;for(const p of front)if(Math.abs(p.x-t.x)<0.012*S&&Math.abs(p.y-t.y)<0.015*S)z=Math.max(z,p.z);if(z>-Infinity&&t.z<z+0.008*S)free.delete(f)}}}
+      }break;
+    case 'sujud':{rig.surf();const S=rig.S,W=(x,y,z)=>new THREE.Vector3(x,y,z);
+      // السجود على سبعة أعظم: يُحسب ميل الساق ثم الجذع ثم الذراعين من أطوال الشخصية نفسها حتى تلامس الأرض
+      const solve=(lo,hi,f)=>{for(let i=0;i<13;i++){const m=(lo+hi)/2;if(f(m)>0)hi=m;else lo=m}return (lo+hi)/2};
+      rig.turn('Hips',1.6);
+      const thigh=th=>{for(const s of ['Left','Right'])A(s+'UpLeg',V(s==='Left'?0.06:-0.06,-Math.cos(th),Math.sin(th)))};
+      // القدم منصوبة، وأصابعها مثنية مبسوطة على الأرض نحو القبلة
+      const shin=(s,r)=>{A(s+'Leg',V(0,r,-1));rig.turn(s+'Foot',1.05);rig.turn(s+'ToeBase',0)};
+      thigh(0.15);const sr={},r0={},jy=s=>rig.b[s+'Leg'].getWorldPosition(new THREE.Vector3()).y,LR=['Left','Right'];
+      for(const s of LR){const l=s[0].toLowerCase();sr[s]=solve(-0.4,0.8,r=>{shin(s,r);return rig.footLow(s[0])-rig.kneeLow(s[0])});
+        r0[s]=solve(-0.4,0.8,r=>{shin(s,r);return Math.min(rig.wp(rig.m[l+'Toe']).y,rig.wp(rig.m[l+'Ball']).y)-(jy(s)-0.035*S)});shin(s,sr[s])}
+      // حارس: ثوب متدلٍّ أو أداة ملتصقة بالقدم تُفسد العيّنة، فيُرجع إلى موضع العظم نفسه
+      const odd=Math.abs(sr.Left-sr.Right)>0.1;for(const s of LR){const h=(jy(s)-rig.footLow(s[0]))/S;if(h<-0.01||h>0.075||(odd&&Math.abs(sr[s]-r0[s])>0.05))sr[s]=r0[s];shin(s,sr[s])}
+      let lean=0.15;const legs=()=>{thigh(lean);for(const s of LR)shin(s,sr[s])};
+      const torso=a=>{rig.turn('Hips',a-0.22);rig.turn('Spine',a-0.08);rig.turn('Spine1',a);rig.turn('Spine2',a+0.06);rig.turn('Neck',(a+0.06+Math.PI/2)/2);legs();
+        // الوجه إلى الأرض: الجبهة والأنف معًا
+        const h=rig.rest.Head.wq.clone();const q=new THREE.Quaternion().setFromAxisAngle(W(1,0,0),Math.PI/2+Math.atan(rig.face)).multiply(rig.root.quaternion.clone().invert().multiply(h)).premultiply(rig.root.quaternion);
+        const o=rig.b.Head;o.quaternion.copy(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));rig.root.updateMatrixWorld(true)};
+      const gap=()=>rig.low('head',['forehead','nose'])-rig.contactMin();
+      for(lean of [0.15,0.25,0.35,0.5,0.65,0.8,0.95]){const a=-solve(-2.6,-1.1,x=>{torso(-x);return gap()});torso(a);if(a<2.25)break}
+      ground(rig,rig.toe0);rig.shiftWorld(W(0,-rig.contactMin(),0));
+      for(const s of ['Left','Right']){const x=s==='Left'?1:-1,sh=rig.b[s+'Arm'].getWorldPosition(new THREE.Vector3()),hd=rig.b.Head.getWorldPosition(new THREE.Vector3());
+        // الكفّان مبسوطتان حذو المنكبين، والأصابع مضمومة نحو القبلة، والمرفقان مرفوعان مجافيان للجنبين
+        const w=W(sh.x+x*0.045*S,0.03*S,Math.min(sh.z-0.02*S,hd.z-0.05*S)),pn={normal:DOWN,normalRest:rig.palmRest(s)};for(let i=0;i<4;i++){rig.ik(s,w,W(0.7*x,0.8,-0.6),V(0,0,1),DOWN);A(s+'Hand',V(0,0,1),{child:s+'HandMiddle1',...pn});
+          // تُمال الأصابع حتى تلامس الأرض مع باطن الكف، والإبهام مبسوط بجانبها
+          const lay=q=>{rig.fingers(s,f=>V({Index:-0.05,Middle:0,Ring:0.05,Pinky:0.1}[f]*x,q,1));};
+          const thumb=q=>{for(let j=1;j<=3;j++){const o=rig.b[s+'HandThumb'+j];if(o&&o.children.some(c=>c.isBone))rig.aim(s+'HandThumb'+j,V(-(j===1?0.9:0.55)*x,q,1))}};
+          if(rig.pts(s[0]+'fing').length>8)lay(solve(-0.45,0.1,q=>{lay(q);return rig.low(s[0]+'fing',[])-rig.low(s[0]+'hand',[s==='Left'?'lPalm':'rPalm'])}));else lay(-0.05);
+          w.y-=rig.handLow(s[0]);if(rig.pts(s[0]+'thumb').length>8)thumb(solve(-0.7,0.5,q=>{thumb(q);return rig.low(s[0]+'thumb',[])-Math.min(rig.low(s[0]+'hand',[]),rig.low(s[0]+'fing',[]))}))}}
       }break;
     case 'jalsa': legsSit(true);head();handsOnThighs(false);break;
     case 'tashahhud': legsSit(true);head();handsOnThighs(true);break;
@@ -687,7 +747,7 @@ function markRow(id){const L=$('mlist');if(!L)return;let r=null;L.querySelectorA
 function meshMin(){let sk=null,mn=9;M.traverse(o=>{if(o.isSkinnedMesh){sk=o;sk.skeleton.update();const pos=o.geometry.attributes.position,v=new THREE.Vector3();for(let i=0;i<pos.count;i+=3){o.getVertexPosition(i,v);v.applyMatrix4(o.matrixWorld);if(v.y<mn)mn=v.y}}});return mn}
 let STEPS=[],TL=[];
 function prepPrayer(){M.position.set(0,0,0);M.rotation.set(0,0,0);M.updateMatrixWorld(true);SN={};CR={};
- for(const p of ['stand','takbir','qiyam','itidal','ruku','sujud','jalsa','tashahhud','tawarruk','salamR','salamL']){SN[p]=buildPose(rig,p,R.hands);rig.apply(SN[p]);rig.b.Hips.position.copy(rig.hipsRest);rig.root.updateMatrixWorld(true);ground(rig,rig.toe0);CR[p]=meshMin()}
+ for(const p of ['stand','takbir','qiyam','itidal','ruku','sujud','jalsa','tashahhud','tawarruk','salamR','salamL']){SN[p]=buildPose(rig,p,R.hands);rig.apply(SN[p]);rig.b.Hips.position.copy(rig.hipsRest);rig.root.updateMatrixWorld(true);ground(rig,rig.toe0);CR[p]=p==='sujud'?rig.contactMin():meshMin()}
  STEPS=prayerSteps(R);if(cur.only)STEPS=STEPS.filter(s=>s.pose===cur.only).slice(0,1).map(s=>({...s,hold:999}));
  if(cur.id==='p-tawarruk')STEPS=[{pose:'tawarruk',label:'التورّك',say:'التشهد الأخير',ev:'«وَإِذَا جَلَسَ فِي الرَّكْعَةِ الآخِرَةِ قَدَّمَ رِجْلَهُ الْيُسْرَى، وَنَصَبَ الأُخْرَى، وَقَعَدَ عَلَى مَقْعَدَتِهِ» — البخاري 828.',hold:999}];
  TL=[];let a=0;STEPS.forEach((s,i)=>{const d=s.dur??1,h=s.hold??0.6;TL.push({s,i,a,d,h});a+=d+h});TL.total=a;
