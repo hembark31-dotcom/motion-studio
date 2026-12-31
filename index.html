@@ -85,7 +85,7 @@ body.shot #studio{padding:0;background:none}body.shot .app{width:100%;height:100
  <section class="crowd"><div class="wrap"><div class="ph"><h2>من سيؤدي الحركة؟</h2><a href="#/chars" id="allChars"></a></div><ul class="cast" id="castRow"></ul></div></section>
  <section class="part wrap"><div class="ph"><h2>مجسمات تدور حولها وتلوّنها</h2></div><div class="kinds" id="kindsRow"></div></section>
  <section class="part wrap"><div class="ph"><h2>حركات بحسب الموضوع</h2><a href="#/motion" id="allMoves"></a></div><div class="moves" id="movesRow"></div></section>
- <section class="wrap"><div class="own"><div><h2>جرّب شخصيتك</h2><p>ارفع ملف GLB بهيكل Mixamo وطبّق عليه أي حركة. يُفتح الملف في متصفحك ولا يُرفع إلى خادم، ويلزم اختياره من جديد بعد تحديث الصفحة.</p></div><label class="cta file">اختر ملف الشخصية<input type="file" id="fileIn" accept=".glb,.gltf"></label></div></section>
+ <section class="wrap"><div class="own"><div><h2>جرّب شخصيتك</h2><p>ارفع ملف GLB بهيكل Mixamo وطبّق عليه أي حركة. يُفتح الملف في متصفحك ولا يُرفع إلى خادم، وبعد فتحه يمكنك حفظه في «محفوظاتي» ليبقى في هذا المتصفح.</p><p id="mineLink" hidden><a href="#/mine"></a></p></div><label class="cta file">اختر ملف الشخصية<input type="file" id="fileIn" accept=".glb,.gltf"></label></div></section>
 </main>
 <main id="browse" class="wrap browse" hidden>
  <div class="tabs" id="tabsNav" role="group" aria-label="أقسام المعرض"></div>
@@ -149,7 +149,7 @@ body.shot #studio{padding:0;background:none}body.shot .app{width:100%;height:100
  .chr img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:7px;background:#e9e3d4}
  .chr.on{border-color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}.chr.busy{opacity:.5}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
  </style>
- <aside class="panel"><div class="sec" style="padding-top:18px"><h2 id="charName" style="font-size:1.5rem;color:var(--ink);font-weight:900;margin:0;overflow-wrap:anywhere">—</h2><p class="note" id="charSub"></p><p class="note" id="charStats" style="direction:rtl"></p></div>
+ <aside class="panel"><div class="sec" style="padding-top:18px"><h2 id="charName" style="font-size:1.5rem;color:var(--ink);font-weight:900;margin:0;overflow-wrap:anywhere">—</h2><p class="note" id="charSub"></p><p class="note" id="charStats" style="direction:rtl"></p><button class="btn pri" id="saveUp" type="button" hidden>💾 حفظ في محفوظاتي</button><p class="note" id="saveNote" hidden>يُحفظ المجسم في هذا المتصفح، ويظهر في قسم «محفوظاتي» كلما فتحت الاستوديو.</p></div>
   <div class="sec only-item" hidden><p class="note" id="itemInfo"></p></div>
   <div class="sec only-char"><div id="aname"></div><p id="ainfo"></p>
    <div id="prayPanel" hidden>
@@ -810,9 +810,10 @@ function buildUI(){const all=[...PRAY,...ANIMS];const CN=Object.fromEntries(CATS
  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>view(b.dataset.v));
  $('hands').onchange=e=>{R.hands=e.target.value;prepPrayer()};$('raise').onchange=e=>{R.raise=e.target.checked;prepPrayer();t=0};
  $('fileIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const tok=++OPENTOK,name=f.name.replace(/\.(glb|gltf)$/i,'');openId=null;showStudio();setMode(true);playing=false;$('load').hidden=false;$('load').textContent='جارٍ فتح '+f.name+'…';
-  try{const buf=await f.arrayBuffer();const gl=await new Promise((res,rej)=>mkLoader().parse(buf,'',res,rej));if(tok!==OPENTOK)return;const c={id:'__up',name,tab:'chars',sub:'ملفك',anims:!!gl.animations.length};setCur(c);charId='__up';markCast();
-   if(useModel(gl,name)){$('load').hidden=true;$('charSub').textContent='شخصيتك المرفوعة';size();start('__rest');syncPlay();toast('أُضيفت الشخصية: '+f.name)}else{openItemGL(c,gl);toast('هذا المجسم بلا هيكل Mixamo، فلا تعمل عليه حركات الاستوديو')}}
+  try{const buf=await f.arrayBuffer();const gl=await new Promise((res,rej)=>mkLoader().parse(buf.slice(0),'',res,rej));if(tok!==OPENTOK)return;const c={id:'__up',name,tab:'chars',sub:'ملفك',anims:!!gl.animations.length};setCur(c);charId='__up';markCast();
+   if(useModel(gl,name)){$('load').hidden=true;$('charSub').textContent='شخصيتك المرفوعة';size();start('__rest');syncPlay();toast('أُضيفت الشخصية: '+f.name);mineOffer(buf,name,true)}else{openItemGL(c,gl);toast('هذا المجسم بلا هيكل Mixamo، فلا تعمل عليه حركات الاستوديو');mineOffer(buf,name,false)}}
   catch(err){console.error(err);if(tok===OPENTOK)$('load').textContent='تعذّرت قراءة الملف. تأكد أنه بصيغة GLB.'}};
+ $('saveUp').onclick=()=>mineSave();
  $('mountIn').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().then(buf=>mkLoader().parse(buf,'',gl=>{if(MOUNT)sc.remove(MOUNT);MOUNT=gl.scene;const b=new THREE.Box3().setFromObject(MOUNT);const s=1.05/(b.max.y-b.min.y);MOUNT.scale.setScalar(s);MOUNT.updateMatrixWorld(true);const b2=new THREE.Box3().setFromObject(MOUNT);MOUNT.position.set(-(b2.min.x+b2.max.x)/2,-b2.min.y,-(b2.min.z+b2.max.z)/2);sc.add(MOUNT);
    MOUNTMIX=gl.animations.length?new THREE.AnimationMixer(MOUNT):null;if(MOUNTMIX)MOUNTMIX.clipAction(gl.animations[0]).play();toast('أُضيف مجسم الدابة'+(gl.animations.length?' مع حركته':'؛ لا يحمل حركة مسجَّلة'));start(cur.id)}));e.target.value=''};
  $('snap').onclick=()=>{try{const u=cv.toDataURL('image/png');$('snapImg').src=u;$('snapBox').hidden=false;$('snapDl').onclick=()=>cv.toBlob(b=>saveFile((cur.name||'لقطة')+'.png',b))}catch(e){toast('تعذّر التقاط الصورة')}};
@@ -914,7 +915,7 @@ async function loadChar(id){const c=CHARS.find(x=>x.id===id)||(window.ITEMS||[])
  return new Promise((res,rej)=>mkLoader().parse(buf.buffer,'',gl=>{charId=c.id;useModel(gl,c.name);markCast();res()},rej))}
 const CATN={men:'رجال',women:'نساء',kids:'أطفال',fighters:'مقاتلون'};
 const ITEMS=window.ITEMS||[];
-const TABS=[['worship','العبادات'],['chars','الشخصيات'],['motion','الحركات'],['animals','حيوانات'],['cars','سيارات'],['bikes','دراجات وعربات'],['env','مبانٍ وبيئات'],['props','أثاث وأدوات'],['military','عسكرية وطائرات'],['weapons','أسلحة']];
+const TABS=[['worship','العبادات'],['chars','الشخصيات'],['mine','محفوظاتي'],['motion','الحركات'],['animals','حيوانات'],['cars','سيارات'],['bikes','دراجات وعربات'],['env','مبانٍ وبيئات'],['props','أثاث وأدوات'],['military','عسكرية وطائرات'],['weapons','أسلحة']];
 const MODELS=['animals','cars','env','props','bikes','military','weapons'];
 const SUBS=['شخصيات عربية وإسلامية','رجال','نساء','أطفال','عائلة وعمال','أشخاص واقعيون','شخصيات تاريخية','حارس بيت الحكمة','شخصيات عامة','لاعبو كرة وحكام','متسابقون','مقاتلون','جنود','فرسان ومحاربون','ملاكمون ومقاتلون'];
 const HTHUMB=id=>'home/t/'+id+'.webp';
@@ -922,13 +923,29 @@ const motionCard=a=>{const [g,d]=groupOf(a),w=isWC(a.cat);return {id:a.id,name:a
 const ALL=[...[...PRAY,...ANIMS.filter(a=>isWC(a.cat))].map(motionCard),...CHARS.map(c=>({...c,kind:'char',tab:'chars',sub:CATN[c.cat]||'',thumb:'thumbs/'+c.id+'.jpg'})),...ITEMS.map(i=>({...i,kind:i.char?'char':'item',sub:i.sub||'متنوعة'})),...ANIMS.filter(a=>!isWC(a.cat)&&!(a.mx&&a.id.startsWith('mx-')&&!a.mx.thumb)).map(motionCard)];
 ALL.forEach(c=>{c.nq=searchNorm(c.name);c.fq=c.nq+' '+searchNorm([c.sub,c.sub2,c.path,(TABS.find(x=>x[0]===c.tab)||[])[1]].join(' '))});
 let started=false,openId=null,openedOnce=false;
+// ===== محفوظاتي: حفظ المجسمات المرفوعة في متصفح المستخدم (IndexedDB) =====
+const MINE={db:null,pending:null};
+function mineDB(){return MINE.db||(MINE.db=new Promise((res,rej)=>{const r=indexedDB.open('motion-studio-mine',1);r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
+async function mineTx(mode,fn){const db=await mineDB();return new Promise((res,rej)=>{const tx=db.transaction('items',mode),req=fn(tx.objectStore('items'));tx.oncomplete=()=>res(req&&req.result);tx.onerror=tx.onabort=()=>rej(tx.error)})}
+function mineEntry(r){const c={id:r.id,name:r.name,tab:'mine',sub:r.rigged?'شخصيات':'مجسمات',kind:r.rigged?'char':'item',char:r.rigged,thumb:r.thumb||'logo192.png',file:URL.createObjectURL(new Blob([r.buf],{type:'model/gltf-binary'})),mine:true,mb:Math.round(r.buf.byteLength/1e5)/10};c.nq=searchNorm(c.name);c.fq=c.nq+' '+searchNorm(c.sub+' محفوظاتي');return c}
+async function mineLoad(){try{const rows=await mineTx('readonly',st=>st.getAll());(rows||[]).sort((a,b)=>a.ts-b.ts).forEach(r=>ALL.push(mineEntry(r)))}catch(e){console.warn('mine',e)}}
+function mineLinkUI(){const n=ALL.filter(c=>c.mine).length,p=$('mineLink');if(!p)return;p.hidden=!n;p.firstChild.textContent='افتح محفوظاتي ('+n+')'}
+function mineRefresh(){mineLinkUI();if(!$('browse').hidden){started2=false;applyRoute(ROUTE.tab==='mine'&&!ALL.some(c=>c.mine)?{tab:'',sub:'',sub2:'',q:''}:ROUTE)}}
+function mineOffer(buf,name,rigged){MINE.pending={buf,name,rigged};const b=$('saveUp');b.hidden=false;b.disabled=false;b.textContent='💾 حفظ في محفوظاتي';$('saveNote').hidden=false}
+function mineHide(){MINE.pending=null;$('saveUp').hidden=true;$('saveNote').hidden=true}
+function mineThumb(){try{ren.render(sc,cam);const W=360,H=360,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),sw=cv.width,sh=cv.height,k=Math.max(W/sw,H/sh),dw=sw*k,dh=sh*k;g.fillStyle='#e9e3d4';g.fillRect(0,0,W,H);g.drawImage(cv,(W-dw)/2,(H-dh)/2,dw,dh);return c.toDataURL('image/jpeg',0.82)}catch(e){return ''}}
+async function mineSave(){const p=MINE.pending,b=$('saveUp');if(!p)return;b.disabled=true;b.textContent='جارٍ الحفظ…';
+ const name=(prompt('اسم المجسم في محفوظاتي:',p.name)||'').trim()||p.name;const r={id:'mine-'+Date.now().toString(36),name,rigged:p.rigged,buf:p.buf,thumb:mineThumb(),ts:Date.now()};
+ try{await mineTx('readwrite',st=>st.put(r));const c=mineEntry(r);ALL.push(c);MINE.pending=null;charId=c.id;openId=c.id;setCur(c);$('charName').textContent=name;setHash(c.id);mineRefresh();b.textContent='✓ حُفظ في محفوظاتي';toast('حُفظ «'+name+'» في محفوظاتي')}
+ catch(e){console.error(e);b.disabled=false;b.textContent='💾 حفظ في محفوظاتي';toast(e&&e.name==='QuotaExceededError'?'لا توجد مساحة كافية في المتصفح لحفظ هذا الملف':'تعذّر الحفظ في هذا المتصفح')}}
+async function mineDelete(c){if(!confirm('حذف «'+c.name+'» من محفوظاتي؟'))return;try{await mineTx('readwrite',st=>st.delete(c.id));const i=ALL.indexOf(c);if(i>=0)ALL.splice(i,1);URL.revokeObjectURL(c.file);mineRefresh();toast('حُذف من محفوظاتي')}catch(e){toast('تعذّر الحذف')}}
 // ===== المسار: #/القسم/الفرع/التفصيل?q=بحث ، و#المعرّف يفتح مجسمًا أو حركة =====
 const PAGE=48,SCROLL=new Map();let ROUTE={tab:'',sub:'',sub2:'',q:''},shownN=PAGE,LIST=[];
 function routeHash(r){const p=[r.tab,r.sub,r.sub2];while(p.length&&!p[p.length-1])p.pop();return '#/'+p.map(encodeURIComponent).join('/')+(r.q?'?q='+encodeURIComponent(r.q):'')}
 function readRoute(){const m=/^#\/([^?]*)(?:\?q=(.*))?$/.exec(location.hash);if(!m)return ALL.some(c=>c.id===hashId())?ROUTE:{tab:'',sub:'',sub2:'',q:''};const d=x=>{try{return decodeURIComponent(x||'')}catch(e){return ''}};const [tab,sub,sub2]=m[1].split('/').map(d),q=d(m[2]);const ok=tab==='all'||tab==='models'||TABS.some(x=>x[0]===tab);return {tab:ok?tab:q?'all':'',sub:ok&&sub||'',sub2:ok&&sub2||'',q}}
 function go(r,replace){const to={tab:'',sub:'',sub2:'',q:'',...r};SCROLL.set(routeHash(ROUTE),scrollY);history[replace?'replaceState':'pushState'](null,'',routeHash(to));applyRoute(to,true)}
 function applyRoute(r,fresh){const same=routeHash(r)===routeHash(ROUTE)&&started2;ROUTE=r;if(same)return;started2=true;shownN=PAGE;const home=!r.tab&&!r.q;$('home').hidden=!home;$('browse').hidden=home;if(document.activeElement!==$('assetSearch'))$('assetSearch').value=r.q;
- const top=r.tab==='worship'||r.tab==='chars'||r.tab==='motion'?r.tab:r.tab&&r.tab!=='all'?'models':'';$('nav').querySelectorAll('a').forEach(a=>a.getAttribute('href')==='#/'+top?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ const top=r.tab==='worship'||r.tab==='chars'||r.tab==='motion'?r.tab:r.tab&&r.tab!=='all'&&r.tab!=='mine'?'models':'';$('nav').querySelectorAll('a').forEach(a=>a.getAttribute('href')==='#/'+top?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  $('browse').classList.toggle('one',!!top&&top!=='models'&&!r.q);if(!home)drawBrowse();heroPlay(home);scrollTo(0,fresh?0:SCROLL.get(routeHash(r))||0)}
 let started2=false;
 addEventListener('click',e=>{const a=e.target.closest('a[href^="#/"]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();const h=a.getAttribute('href').slice(2).split('/').map(decodeURIComponent);go({tab:h[0],sub:h[1]||''})});
@@ -953,7 +970,8 @@ function drawMore(){const g=$('gal'),from=g.querySelectorAll('.card').length;
  if(!LIST.length){g.innerHTML='<div class="none"><p>لا نتائج لهذا البحث. جرّب كلمة أقصر، أو تصفح الأقسام.</p><p><a href="#/worship">العبادات</a> · <a href="#/chars">الشخصيات</a> · <a href="#/motion">الحركات</a></p></div>'}
  LIST.slice(from,shownN).forEach(c=>{const d=document.createElement('div');d.className='card';d.innerHTML='<button type="button" class="go"><img alt="" loading="lazy" width="360" height="360"><b></b><small></small></button>';d.querySelector('img').src=c.thumb;d.querySelector('b').textContent=c.name;
   d.querySelector('small').textContent=c.kind==='motion'?(ROUTE.sub&&c.sub2||c.sub):[ROUTE.sub?'':c.sub,c.walk||c.anims?'يتحرك':''].filter(Boolean).join(' · ');d.querySelector('.go').onclick=()=>openAny(c.id);
-  if(c.kind!=='motion'){const b=document.createElement('button');b.type='button';b.className='dlic';b.title='تنزيل';b.setAttribute('aria-label','تنزيل '+c.name);b.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';b.onclick=()=>{openAny(c.id);setTimeout(()=>{const x=$('dlSec');x&&x.scrollIntoView({behavior:'smooth',block:'start'})},700)};d.append(b)}g.append(d)});
+  if(c.kind!=='motion'){const b=document.createElement('button');b.type='button';b.className='dlic';b.title='تنزيل';b.setAttribute('aria-label','تنزيل '+c.name);b.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';b.onclick=()=>{openAny(c.id);setTimeout(()=>{const x=$('dlSec');x&&x.scrollIntoView({behavior:'smooth',block:'start'})},700)};d.append(b)}
+  if(c.mine){const x=document.createElement('button');x.type='button';x.className='delic';x.title='حذف من محفوظاتي';x.setAttribute('aria-label','حذف '+c.name+' من محفوظاتي');x.textContent='🗑';x.onclick=()=>mineDelete(c);d.append(x)}g.append(d)});
  const left=LIST.length-shownN;$('more').hidden=left<=0;$('more').textContent='عرض المزيد ('+left+')'}
 $('more').onclick=()=>{const n=$('gal').querySelectorAll('.card').length;shownN+=PAGE;drawMore();$('gal').querySelectorAll('.go')[n]?.focus({preventScroll:true})};
 // ===== الصفحة الرئيسية =====
@@ -981,7 +999,7 @@ async function applyMaps(gl,spec){if(!spec.maps)return;const load=url=>new Promi
 async function fetchGLB(source,label){const spec=typeof source==='string'?{url:source,path:''}:source,r=await fetch(spec.url);if(!r.ok)throw new Error('fetch');const total=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[];let got=0;for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$('load').textContent='جارٍ تحميل '+label+'… '+(total?Math.round(got/total*100)+'%':Math.round(got/1e6)+' م.ب')}let buf=new Uint8Array(got),o=0;for(const p of parts){buf.set(p,o);o+=p.length}if(spec.gzip)buf=await decompressBytes(buf,'gzip');if(spec.textureArchive)buf=embedImages(buf,await zipImages(spec.textureArchive));const gl=await new Promise((res,rej)=>mkLoader().parse(buf.buffer,spec.path||'',res,rej));await applyMaps(gl,spec);return gl}
 function charCredit(c){if(!c.credit)return;const lm=/^(.+?)\s*\((https?:\/\/[^)]+)\)/.exec(c.credit.l||''),mk=(h,t)=>{const a=document.createElement('a');a.href=h.replace(/^http:/,'https:');a.target='_blank';a.rel='noopener';a.textContent=t;return a};
  $('charSub').append(document.createElement('br'),'المصدر: ',mk(c.credit.u,c.credit.t),' — '+c.credit.a.split(' (')[0]);if(lm)$('charSub').append(' · ',mk(lm[2],lm[1]))}
-let OPENTOK=0;async function openAny(id,step){const c=ALL.find(x=>x.id===id);if(!c)return;const tok=++OPENTOK;openId=id;showStudio();setHash(id);
+let OPENTOK=0;async function openAny(id,step){const c=ALL.find(x=>x.id===id);if(!c)return;mineHide();const tok=++OPENTOK;openId=id;showStudio();setHash(id);
  if(c.kind==='motion'){setMode(true);const wor=isWor(id);let ch=M?ALL.find(x=>x.kind==='char'&&x.id===charId)||(charId==='__up'?{id:'__up',name:$('charName').textContent}:null):null;
   // العبادات يؤديها المُحرِم ابتداءً، وغيرها لا يُفتح عليه إلا إن اختاره الزائر من داخل النافذة
   if(!ch||(wor&&isNH(ch))||(!wor&&charId==='ihram')){ch=CHARS.find(x=>x.id===(wor?'ihram':'man-blue-suit'))||CHARS[0];$('load').hidden=false;try{await loadChar(ch.id)}catch(e){$('load').textContent='تعذّر التحميل. تحقق من الاتصال ثم أعد المحاولة.';return}if(tok!==OPENTOK)return}
@@ -1132,7 +1150,7 @@ if(SHOT){document.body.classList.add('shot');$('studio').hidden=false;loadChar(c
   if(P.get('thumb')){ren.setScissorTest(false);envG.visible=false;sc.background=new THREE.Color(0xeaeeec);sc.fog=null;const c=new THREE.PerspectiveCamera(26,W/H,0.01,50);let hp=new THREE.Vector3(0,0.5,0);if(cur.mx){M.traverse(o=>{if(o.isBone&&/Hips$/.test(o.name))o.getWorldPosition(hp)});hp.y=Math.max(0.25,hp.y);}c.position.set(hp.x+0.9,hp.y+0.25,hp.z+2.4);c.lookAt(hp.x,hp.y,hp.z);ren.setViewport(0,0,W,H);ren.render(sc,c);window.DONE=1;return}
   if(P.get('cam')){const v=P.get('cam').split(',').map(Number);ren.setScissorTest(false);const c=new THREE.PerspectiveCamera(30,W/H,0.01,50);c.position.set(v[0],v[1],v[2]);c.lookAt(v[3]||0,v[4]||0.45,v[5]||0);ren.setViewport(0,0,W,H);ren.render(sc,c);window.DONE=1;return}
   Object.values(views).forEach((v,i)=>{const c=new THREE.PerspectiveCamera(32,(W/2)/(H/2),0.01,80);const k=wide?2.8:1;c.position.set(v[0]*k+(wide?M.position.x:0),v[1]*k,v[2]*k+(wide?M.position.z:0));c.lookAt(wide?M.position.x:0,0.42,wide?M.position.z:0.15);const x=(i%2)*W/2,y=i<2?H/2:0;ren.setViewport(x,y,W/2,H/2);ren.setScissor(x,y,W/2,H/2);ren.render(sc,c)});
-  window.DONE=1}}).catch(e=>{console.error(e);$('load').textContent='تعذّر تحميل المجسم'})}else{homeUI();const h=hashId();applyRoute(readRoute());if(ALL.some(c=>c.id===h))openAny(h)}
+  window.DONE=1}}).catch(e=>{console.error(e);$('load').textContent='تعذّر تحميل المجسم'})}else{mineLoad().then(()=>{homeUI();mineLinkUI();const h=hashId();applyRoute(readRoute());if(ALL.some(c=>c.id===h))openAny(h)})}
 
 }
 </script>

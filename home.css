@@ -118,3 +118,7 @@ a{color:inherit}
  .tabs,.subs{position:static;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}
  .browse.one .tabs{display:none}.tabs button,.subs button{flex:none}.subs button{min-height:44px}.bh{margin-bottom:10px}.bh h1{font-size:1.5rem}
  #gal{grid-template-columns:1fr 1fr;gap:16px 10px;margin-top:12px}}
+
+.card .delic{position:absolute;top:8px;right:8px;width:40px;height:40px;border:0;border-radius:10px;background:rgba(150,30,30,.88);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:17px}
+.card .delic:hover{background:#8a1c1c}
+#mineLink{margin-top:10px}#mineLink a{color:#fff;font-weight:700;text-decoration:underline;text-underline-offset:5px}
